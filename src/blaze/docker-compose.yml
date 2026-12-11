@@ -1,0 +1,162 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # Blaze FHIR server image
+    # samply/blaze on Docker
+    # Hub (the upstream Samply
+    # Community image),
+    # version-pinned to the
+    # 1.14.0 tag for amd64 and
+    # arm64 (verified from the
+    # Docker Hub API), not
+    # latest. The image is
+    # bundled unmodified.
+    # Blaze is Apache-2.0
+    # licensed (upstream
+    # LICENSE bundled verbatim
+    # as upstream-LICENSE.txt;
+    # bundled dependencies use
+    # their own licences), and
+    # the Blaze and FHIR names
+    # are trademarks of their
+    # owners (see the .lang,
+    # disclosed in all 26
+    # languages). It is a FHIR
+    # R4 server with an
+    # embedded CQL evaluation
+    # engine and RocksDB
+    # storage in one container,
+    # with no external
+    # database. This package
+    # ships the backend API
+    # only, without the
+    # optional web frontend.
+    image: samply/blaze:1.14.0
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # The app data folder is
+    # mounted at /app/data and
+    # holds the RocksDB
+    # databases (index,
+    # transaction, resource
+    # and admin stores).
+    # Privacy: the FHIR
+    # resources you store -
+    # which may be sensitive
+    # health data - stay in
+    # the app data folder;
+    # anyone who can read that
+    # folder can read them, so
+    # protect and back it up.
+    # Deleting the app data
+    # folder deletes them
+    # (disclosed in all 26
+    # languages).
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__:/app/data
+    # The FHIR API is at
+    # http://<NAS>:18579/fhir
+    # (8080 inside the
+    # container), for example
+    # /fhir/metadata and
+    # /fhir/Patient. There is
+    # no sign-in or password
+    # at all in this package:
+    # anyone who can reach the
+    # port can read, create,
+    # update and delete every
+    # FHIR resource. Use it
+    # only on a trusted LAN,
+    # never expose it to the
+    # internet, and do not
+    # store real patient data
+    # unless your network
+    # controls access to this
+    # port. The HTTP is
+    # unencrypted. Upstream
+    # OpenID Connect
+    # authentication is not
+    # configured here (see
+    # the .lang, disclosed in
+    # all 26 languages).
+    ports:
+      - "18579:8080"
+    # No secret is written in
+    # this file. The admin API
+    # stays disabled.
+    # Third-party API
+    # disclosure: as packaged,
+    # Blaze sends no data to
+    # any external API or
+    # third-party service; the
+    # optional OpenID Connect
+    # provider, external
+    # terminology service and
+    # external validator are
+    # not configured and stay
+    # off unless an
+    # administrator
+    # reconfigures the
+    # container (disclosed in
+    # the .lang in all 26
+    # languages). The JVM heap
+    # is capped at 1 GiB for
+    # NAS use; expect about
+    # 1 GB of memory use and
+    # roughly 250 MB of
+    # initial database files.
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - JAVA_TOOL_OPTIONS=-Xmx1g
+      - ENABLE_ADMIN_API=false
+    # The image runs as user
+    # 1001, which cannot write
+    # a freshly created,
+    # root-owned app data
+    # folder, so this
+    # entrypoint wrapper hands
+    # /app/data to user 1001
+    # and drops to that user
+    # with setpriv before
+    # exec'ing the image's own
+    # entrypoint and start
+    # command.
+    entrypoint: ["sh", "-c", "mkdir -p /app/data; chown -R 1001:1001 /app/data; exec setpriv --reuid=1001 --regid=1001 --clear-groups /__cacert_entrypoint.sh sh -c 'JAVA_TOOL_OPTIONS=\"${BASE_JAVA_TOOL_OPTIONS} ${JAVA_TOOL_OPTIONS}\" exec java -jar blaze-standalone.jar'"]
+    user: "0:0"
+    # user: "0:0" is DELIBERATE
+    # for the entrypoint
+    # wrapper only: it must
+    # hand the app data folder
+    # to the image's user
+    # (1001), then drops
+    # privileges with setpriv
+    # to that unprivileged
+    # user for Blaze itself.
+    # This root exemption is
+    # disclosed in the .lang
+    # in all 26 languages.
+    # Healthcheck: the
+    # upstream /health
+    # endpoint must answer on
+    # loopback (verified
+    # live). wget ships in the
+    # image; curl does not.
+    # Proxy variables are
+    # unset first so the probe
+    # always goes directly to
+    # loopback. First start
+    # seeds the databases and
+    # takes about half a
+    # minute.
+    healthcheck:
+      test: ["CMD-SHELL", "unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY; wget -q -O /dev/null --timeout=5 http://127.0.0.1:8080/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+x-app-meta:
+  web:
+    port: 18579
+    protocol: http
