@@ -110,32 +110,22 @@ services:
       - TZ=${TZ:-Asia/Shanghai}
       - JAVA_TOOL_OPTIONS=-Xmx1g
       - ENABLE_ADMIN_API=false
-    # The image runs as user
-    # 1001, which cannot write
-    # a freshly created,
-    # root-owned app data
-    # folder, so this
-    # entrypoint wrapper hands
-    # /app/data to user 1001
-    # and drops to that user
-    # with setpriv before
-    # exec'ing the image's own
+    # The server runs as the
+    # image's user 1001: the
+    # installer gives the app
+    # data folder to that user,
+    # so the wrapper only
+    # creates the folder and
+    # exec's the image's own
     # entrypoint and start
-    # command.
-    entrypoint: ["sh", "-c", "mkdir -p /app/data; chown -R 1001:1001 /app/data; exec setpriv --reuid=1001 --regid=1001 --clear-groups /__cacert_entrypoint.sh sh -c 'JAVA_TOOL_OPTIONS=\"${BASE_JAVA_TOOL_OPTIONS} ${JAVA_TOOL_OPTIONS}\" exec java -jar blaze-standalone.jar'"]
-    user: "0:0"
-    # user: "0:0" is DELIBERATE
-    # for the entrypoint
-    # wrapper only: it must
-    # hand the app data folder
-    # to the image's user
-    # (1001), then drops
-    # privileges with setpriv
-    # to that unprivileged
-    # user for Blaze itself.
-    # This root exemption is
-    # disclosed in the .lang
-    # in all 26 languages.
+    # command directly as user
+    # 1001, never as root (V1
+    # rectification).
+    entrypoint: ["sh", "-c", "mkdir -p /app/data; exec /__cacert_entrypoint.sh sh -c 'JAVA_TOOL_OPTIONS=\"$${BASE_JAVA_TOOL_OPTIONS} $${JAVA_TOOL_OPTIONS}\" exec java -jar blaze-standalone.jar'"]
+    # Non-root: the app runs as
+    # user 1001:1001 (the
+    # image's user).
+    user: "1001:1001"
     # Healthcheck: the
     # upstream /health
     # endpoint must answer on
